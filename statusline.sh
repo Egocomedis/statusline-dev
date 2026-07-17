@@ -1,11 +1,11 @@
 #!/bin/bash
-# Claude Code statusline: модель, контекст, лимиты, счётчики токенов (сессия + всё время)
+# Claude Code statusline: модель, контекст, ліміти, лічильники токенів (сесія + весь час)
 
 input=$(cat)
 STATS_FILE="$HOME/.claude/token_stats.json"
 LOCK_FILE="$HOME/.claude/token_stats.lock"
 
-# --- разбор входного JSON одним вызовом jq ---
+# --- розбір вхідного JSON одним викликом jq ---
 IFS=$'\t' read -r MODEL SESSION_ID PROMPT_ID IN OUT PCT CUR_IN CUR_OUT CUR_CW CUR_CR \
   FIVE_H FIVE_RESET_EPOCH WEEK WEEK_RESET_EPOCH <<< "$(echo "$input" | jq -r '
   [
@@ -26,7 +26,7 @@ IFS=$'\t' read -r MODEL SESSION_ID PROMPT_ID IN OUT PCT CUR_IN CUR_OUT CUR_CW CU
   ] | @tsv
 ')"
 
-# --- человекочитаемые числа: 12345 -> 12.3k, 1234567 -> 1.2M ---
+# --- людинозрозумілі числа: 12345 -> 12.3k, 1234567 -> 1.2M ---
 fmt_num() {
   local n=$1
   if [ "$n" -ge 1000000 ]; then
@@ -38,7 +38,7 @@ fmt_num() {
   fi
 }
 
-# --- прогресс-бар из 10 блоков: bar 59 -> [██████░░░░] ---
+# --- прогрес-бар із 10 блоків: bar 59 -> [██████░░░░] ---
 bar() {
   local pct=$1 width=10
   [ "$pct" -lt 0 ] 2>/dev/null && { printf '[%s]' "$(printf '?%.0s' $(seq 1 $width))"; return; }
@@ -51,7 +51,7 @@ bar() {
   printf ']'
 }
 
-# --- время сброса лимитов ---
+# --- час скидання лімітів ---
 FIVE_RESET=""
 [ "$FIVE_RESET_EPOCH" != "0" ] && FIVE_RESET=$(date -d "@$FIVE_RESET_EPOCH" +'%H:%M' 2>/dev/null)
 
@@ -61,7 +61,7 @@ if [ "$WEEK_RESET_EPOCH" != "0" ]; then
   DOW_TIME=$(date -d "@$WEEK_RESET_EPOCH" +'%H:%M' 2>/dev/null)
   case "$DOW_NUM" in
     1) DOW="Пн" ;; 2) DOW="Вт" ;; 3) DOW="Ср" ;; 4) DOW="Чт" ;;
-    5) DOW="Пт" ;; 6) DOW="Сб" ;; 7) DOW="Вс" ;; *) DOW="" ;;
+    5) DOW="Пт" ;; 6) DOW="Сб" ;; 7) DOW="Нд" ;; *) DOW="" ;;
   esac
   [ -n "$DOW" ] && WEEK_RESET="$DOW $DOW_TIME"
 fi
@@ -74,7 +74,7 @@ WEEK_STR="7d —"
 [ "$WEEK" != "-1" ] && WEEK_STR="7d $(bar "$WEEK") ${WEEK}%"
 [ -n "$WEEK_RESET" ] && WEEK_STR="$WEEK_STR@$WEEK_RESET"
 
-# --- накопление счётчиков: сессия + всё время, с защитой от гонок и двойного счёта ---
+# --- накопичення лічильників: сесія + весь час, із захистом від гонок і подвійного підрахунку ---
 NOW_EPOCH=$(date +%s)
 
 (
@@ -115,7 +115,7 @@ NOW_EPOCH=$(date +%s)
 IFS=$'\t' read -r SESS_IN SESS_OUT SESS_CW SESS_CR <<< "$(jq -r --arg sid "$SESSION_ID" '.sessions[$sid] // {in:0,out:0,cw:0,cr:0} | "\(.in // 0)\t\(.out // 0)\t\(.cw // 0)\t\(.cr // 0)"' "$STATS_FILE" 2>/dev/null)"
 IFS=$'\t' read -r ALL_IN ALL_OUT ALL_CW ALL_CR ALL_SINCE <<< "$(jq -r '.all_time | "\(.in // 0)\t\(.out // 0)\t\(.cw // 0)\t\(.cr // 0)\t\(.since // "")"' "$STATS_FILE" 2>/dev/null)"
 
-# --- сборка вывода ---
+# --- складання виводу ---
 printf '%s │ ctx %s %s%% │ in:%s out:%s\n' "$MODEL" "$(bar "$PCT")" "$PCT" "$(fmt_num "$IN")" "$(fmt_num "$OUT")"
 printf '%s  %s\n' "$FIVE_STR" "$WEEK_STR"
 printf 'session ↓%s↑%s   total (с %s) ↓%s↑%s\n' \
