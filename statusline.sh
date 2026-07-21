@@ -6,7 +6,11 @@ STATS_FILE="$HOME/.claude/token_stats.json"
 LOCK_FILE="$HOME/.claude/token_stats.lock"
 
 # --- розбір вхідного JSON одним викликом jq ---
-IFS=$'\t' read -r MODEL SESSION_ID PROMPT_ID IN OUT PCT CUR_IN CUR_OUT CUR_CW CUR_CR \
+# роздільник \x1f (Unit Separator), а не \t: bash `read` схлопує сусідні \t
+# (символ табуляції — "IFS whitespace"), тому порожні поля (напр. session_id
+# до першого повідомлення) зсувають усі наступні колонки — саме звідси бралися
+# дикі проценти на кшталт "1784652000%" (туди потрапляв epoch з resets_at).
+IFS=$'\x1f' read -r MODEL SESSION_ID PROMPT_ID IN OUT PCT CUR_IN CUR_OUT CUR_CW CUR_CR \
   FIVE_H FIVE_RESET_EPOCH WEEK WEEK_RESET_EPOCH <<< "$(echo "$input" | jq -r '
   [
     (.model.display_name // "?"),
@@ -23,7 +27,7 @@ IFS=$'\t' read -r MODEL SESSION_ID PROMPT_ID IN OUT PCT CUR_IN CUR_OUT CUR_CW CU
     (.rate_limits.five_hour.resets_at // 0),
     (.rate_limits.seven_day.used_percentage // -1 | floor),
     (.rate_limits.seven_day.resets_at // 0)
-  ] | @tsv
+  ] | join("")
 ')"
 
 # --- людинозрозумілі числа: 12345 -> 12.3k, 1234567 -> 1.2M ---
