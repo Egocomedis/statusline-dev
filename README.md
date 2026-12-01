@@ -8,6 +8,9 @@
 сума приростів по сесіях у `~/.claude/token_stats.json` (під `flock`; битий/порожній файл
 відновлюється сам, стара копія зберігається як `token_stats.json.broken`).
 
+Кольори truecolor, безпечні для дальтоніків: синій (<50%) → помаранчевий (50–79%) → малиновий (≥80%).
+Вимкнути: `STATUSLINE_NO_COLOR=1`.
+
 Потрібні: `bash`, `jq` (1.6+), `flock`, GNU `date`.
 
 Встановлений як `~/.claude/statusline.sh`, підключений через `~/.claude/settings.json`:

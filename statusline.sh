@@ -29,6 +29,22 @@ IFS=$'\x1f' read -r MODEL SESSION_ID TRANSCRIPT CTX_USED CTX_SIZE PCT \
 # поточні ліміти у файл (5h% reset 7d% reset), щоб Claude міг сам зупинитися на порозі
 printf '%s %s %s %s\n' "$FIVE_H" "$FIVE_RESET_EPOCH" "$WEEK" "$WEEK_RESET_EPOCH" > "$HOME/.claude/limits_now.txt" 2>/dev/null
 
+# --- кольори (truecolor), безпечні для дальтоніків: синій → помаранчевий → малиновий ---
+# STATUSLINE_NO_COLOR=1 вимикає кольори (напр. у терміналі без truecolor)
+if [ -n "$STATUSLINE_NO_COLOR" ]; then
+  RST=""; B=""; DIM=""; C_MODEL=""; C_OK=""; C_WARN=""; C_HOT=""; C_IN=""; C_OUT=""; C_CACHE=""
+else
+  RST=$'\e[0m'; B=$'\e[1m'; DIM=$'\e[38;2;110;110;120m'
+  C_MODEL=$'\e[1;38;2;95;60;190m'          # фіолетовий
+  C_OK=$'\e[38;2;30;100;200m'               # синій: < 50%
+  C_WARN=$'\e[38;2;200;100;0m'              # помаранчевий: 50–79%
+  C_HOT=$'\e[1;38;2;190;0;110m'             # малиновий: ≥ 80%
+  C_IN=$'\e[38;2;0;130;140m'                # бірюзовий: вхід
+  C_OUT=$'\e[38;2;150;80;0m'                # бурштиновий: вихід
+  C_CACHE=$'\e[38;2;90;90;150m'
+fi
+level_color() { local p=${1:-0}; if [ "$p" -ge 80 ] 2>/dev/null; then printf '%s' "$C_HOT"; elif [ "$p" -ge 50 ] 2>/dev/null; then printf '%s' "$C_WARN"; else printf '%s' "$C_OK"; fi; }
+
 # --- людинозрозумілі числа: 12345 -> 12.3k, 1234567 -> 1.2M ---
 fmt_num() {
   local n=${1:-0}
@@ -42,7 +58,8 @@ fmt_num() {
 }
 
 # --- прогрес-бар із 10 блоків: bar 59 -> [██████░░░░] ---
-bar() {
+bar() { printf '%s%s%s' "$(level_color "$1")" "$(bar_raw "$1")" "$RST"; }
+bar_raw() {
   local pct=$1 width=10
   [ "$pct" -lt 0 ] 2>/dev/null && { printf '[%s]' "$(printf '?%.0s' $(seq 1 $width))"; return; }
   [ "$pct" -gt 100 ] && pct=100
@@ -70,12 +87,12 @@ if [ "$WEEK_RESET_EPOCH" != "0" ]; then
 fi
 
 FIVE_STR="5h —"
-[ "$FIVE_H" != "-1" ] && FIVE_STR="5h $(bar "$FIVE_H") ${FIVE_H}%"
-[ -n "$FIVE_RESET" ] && FIVE_STR="$FIVE_STR@$FIVE_RESET"
+[ "$FIVE_H" != "-1" ] && FIVE_STR="${DIM}5h${RST} $(bar "$FIVE_H") $(level_color "$FIVE_H")${B}${FIVE_H}%${RST}"
+[ -n "$FIVE_RESET" ] && FIVE_STR="$FIVE_STR ${DIM}до $FIVE_RESET${RST}"
 
 WEEK_STR="7d —"
-[ "$WEEK" != "-1" ] && WEEK_STR="7d $(bar "$WEEK") ${WEEK}%"
-[ -n "$WEEK_RESET" ] && WEEK_STR="$WEEK_STR@$WEEK_RESET"
+[ "$WEEK" != "-1" ] && WEEK_STR="${DIM}7d${RST} $(bar "$WEEK") $(level_color "$WEEK")${B}${WEEK}%${RST}"
+[ -n "$WEEK_RESET" ] && WEEK_STR="$WEEK_STR ${DIM}до $WEEK_RESET${RST}"
 
 # --- токени сесії: точна сума з транскрипту (+ транскрипти сабагентів) ---
 # Кожна відповідь API пишеться в транскрипт кілька разів (по блоку на рядок),
@@ -139,12 +156,12 @@ IFS=$'\x1f' read -r SESS_IN SESS_OUT SESS_CW SESS_CR ALL_IN ALL_OUT ALL_CW ALL_C
 
 # --- складання виводу ---
 CTX_STR=""
-[ "$CTX_SIZE" -gt 0 ] 2>/dev/null && CTX_STR=" $(fmt_num "$CTX_USED")/$(fmt_num "$CTX_SIZE")"
-printf '%s │ ctx %s %s%%%s\n' "$MODEL" "$(bar "$PCT")" "$PCT" "$CTX_STR"
-printf '%s  %s\n' "$FIVE_STR" "$WEEK_STR"
-printf 'session ↓%s↑%s   total (з %s) ↓%s↑%s\n' \
-  "$(fmt_num "${SESS_IN:-0}")" "$(fmt_num "${SESS_OUT:-0}")" \
-  "${ALL_SINCE:-?}" "$(fmt_num "${ALL_IN:-0}")" "$(fmt_num "${ALL_OUT:-0}")"
-printf 'cache  session write:%s read:%s   total write:%s read:%s\n' \
-  "$(fmt_num "${SESS_CW:-0}")" "$(fmt_num "${SESS_CR:-0}")" \
-  "$(fmt_num "${ALL_CW:-0}")" "$(fmt_num "${ALL_CR:-0}")"
+[ "$CTX_SIZE" -gt 0 ] 2>/dev/null && CTX_STR=" ${DIM}$(fmt_num "$CTX_USED")/$(fmt_num "$CTX_SIZE")${RST}"
+SEP="${DIM}│${RST}"
+io() { printf '%s↓%s%s %s↑%s%s' "$C_IN" "$(fmt_num "${1:-0}")" "$RST" "$C_OUT" "$(fmt_num "${2:-0}")" "$RST"; }
+printf '%s%s%s %s ctx %s %s%s%%%s%s\n' "$C_MODEL" "$MODEL" "$RST" "$SEP" "$(bar "$PCT")" "$(level_color "$PCT")$B" "$PCT" "$RST" "$CTX_STR"
+printf '%s   %s\n' "$FIVE_STR" "$WEEK_STR"
+printf '%ssession%s %s   %stotal з %s%s %s\n' "$DIM" "$RST" "$(io "$SESS_IN" "$SESS_OUT")" "$DIM" "${ALL_SINCE:-?}" "$RST" "$(io "$ALL_IN" "$ALL_OUT")"
+printf '%scache%s  %swrite %s read %s%s   %stotal%s %swrite %s read %s%s\n' \
+  "$DIM" "$RST" "$C_CACHE" "$(fmt_num "${SESS_CW:-0}")" "$(fmt_num "${SESS_CR:-0}")" "$RST" \
+  "$DIM" "$RST" "$C_CACHE" "$(fmt_num "${ALL_CW:-0}")" "$(fmt_num "${ALL_CR:-0}")" "$RST"
