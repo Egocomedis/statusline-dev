@@ -30,6 +30,7 @@ Adwaita Mono 13, відступи, вкладки зверху, 16 кольор�
 
 ```bash
 mkdir -p ~/.config/kitty && cp kitty/kitty.conf ~/.config/kitty/kitty.conf
+kitty/setup-gnome.sh   # GNOME: Ctrl+Alt+T → kitty, іконка в доку замість Console, термінал за замовчуванням
 ```
 
 Повноцінні теми Claude Code (`$.theme.set`: фон, плашки повідомлень, шрифти) малюють лише
