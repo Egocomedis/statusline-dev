@@ -10,32 +10,31 @@ LOCK_FILE="$HOME/.claude/token_stats.lock"
 # (символ табуляції — "IFS whitespace"), тому порожні поля (напр. session_id
 # до першого повідомлення) зсувають усі наступні колонки — саме звідси бралися
 # дикі проценти на кшталт "1784652000%" (туди потрапляв epoch з resets_at).
-IFS=$'\x1f' read -r MODEL SESSION_ID PROMPT_ID IN OUT PCT CUR_IN CUR_OUT CUR_CW CUR_CR \
+IFS=$'\x1f' read -r MODEL SESSION_ID TRANSCRIPT CTX_USED CTX_SIZE PCT \
   FIVE_H FIVE_RESET_EPOCH WEEK WEEK_RESET_EPOCH <<< "$(echo "$input" | jq -r '
   [
     (.model.display_name // "?"),
     (.session_id // ""),
-    (.prompt_id // ""),
+    (.transcript_path // ""),
     (.context_window.total_input_tokens // 0),
-    (.context_window.total_output_tokens // 0),
+    (.context_window.context_window_size // 0),
     (.context_window.used_percentage // 0 | floor),
-    (.context_window.current_usage.input_tokens // 0),
-    (.context_window.current_usage.output_tokens // 0),
-    (.context_window.current_usage.cache_creation_input_tokens // 0),
-    (.context_window.current_usage.cache_read_input_tokens // 0),
     (.rate_limits.five_hour.used_percentage // -1 | floor),
     (.rate_limits.five_hour.resets_at // 0),
     (.rate_limits.seven_day.used_percentage // -1 | floor),
     (.rate_limits.seven_day.resets_at // 0)
-  ] | join("")
+  ] | map(tostring) | join("\u001f")
 ')"
+
+# поточні ліміти у файл (5h% reset 7d% reset), щоб Claude міг сам зупинитися на порозі
+printf '%s %s %s %s\n' "$FIVE_H" "$FIVE_RESET_EPOCH" "$WEEK" "$WEEK_RESET_EPOCH" > "$HOME/.claude/limits_now.txt" 2>/dev/null
 
 # --- людинозрозумілі числа: 12345 -> 12.3k, 1234567 -> 1.2M ---
 fmt_num() {
-  local n=$1
-  if [ "$n" -ge 1000000 ]; then
+  local n=${1:-0}
+  if [ "$n" -ge 1000000 ] 2>/dev/null; then
     awk -v n="$n" 'BEGIN{printf "%.1fM", n/1000000}'
-  elif [ "$n" -ge 1000 ]; then
+  elif [ "$n" -ge 1000 ] 2>/dev/null; then
     awk -v n="$n" 'BEGIN{printf "%.1fk", n/1000}'
   else
     echo "$n"
@@ -78,51 +77,72 @@ WEEK_STR="7d —"
 [ "$WEEK" != "-1" ] && WEEK_STR="7d $(bar "$WEEK") ${WEEK}%"
 [ -n "$WEEK_RESET" ] && WEEK_STR="$WEEK_STR@$WEEK_RESET"
 
-# --- накопичення лічильників: сесія + весь час, із захистом від гонок і подвійного підрахунку ---
-NOW_EPOCH=$(date +%s)
+# --- токени сесії: точна сума з транскрипту (+ транскрипти сабагентів) ---
+# Кожна відповідь API пишеться в транскрипт кілька разів (по блоку на рядок),
+# тому рахуємо унікальні message.id. Перераховуємо лише коли файли виросли.
+TRANSCRIPTS=()
+if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
+  TRANSCRIPTS+=("$TRANSCRIPT")
+  for f in "${TRANSCRIPT%.jsonl}"/subagents/*.jsonl; do [ -f "$f" ] && TRANSCRIPTS+=("$f"); done
+fi
+TR_SIZE=0
+[ ${#TRANSCRIPTS[@]} -gt 0 ] && TR_SIZE=$(cat "${TRANSCRIPTS[@]}" 2>/dev/null | wc -c)
 
-(
+sum_transcripts() {
+  cat "${TRANSCRIPTS[@]}" 2>/dev/null | jq -c -n '
+    [inputs | select(.type == "assistant" and .message.usage != null) | {id: .message.id, u: .message.usage}]
+    | unique_by(.id) | map(.u)
+    | {in: (map(.input_tokens // 0) | add // 0), out: (map(.output_tokens // 0) | add // 0),
+       cw: (map(.cache_creation_input_tokens // 0) | add // 0), cr: (map(.cache_read_input_tokens // 0) | add // 0)}'
+}
+
+NOW_EPOCH=$(date +%s)
+EMPTY_STATS='{"all_time":{"since":"'"$(date +%d.%m.%y)"'","in":0,"out":0,"cw":0,"cr":0},"sessions":{}}'
+
+VIEW=$( {
   flock -x 200
-  if [ ! -f "$STATS_FILE" ]; then
-    jq -n --arg since "$(date +%d.%m.%y)" '{all_time:{since:$since,in:0,out:0,cw:0,cr:0}, sessions:{}}' > "$STATS_FILE" 2>/dev/null
+  # порожній/битий файл (напр. після обірваного запису) — починаємо заново,
+  # інакше jq на порожньому вході мовчки віддає порожнечу і файл не оживе ніколи
+  if ! jq -e '.all_time and .sessions' "$STATS_FILE" >/dev/null 2>&1; then
+    [ -s "$STATS_FILE" ] && cp "$STATS_FILE" "$STATS_FILE.broken" 2>/dev/null
+    echo "$EMPTY_STATS" > "$STATS_FILE"
   fi
 
-  if [ -n "$PROMPT_ID" ] && [ -n "$SESSION_ID" ]; then
-    LAST_PROMPT=$(jq -r --arg sid "$SESSION_ID" '.sessions[$sid].last_prompt_id // ""' "$STATS_FILE" 2>/dev/null)
-    if [ "$LAST_PROMPT" != "$PROMPT_ID" ]; then
-      TMP=$(mktemp)
-      jq \
-        --arg sid "$SESSION_ID" \
-        --arg pid "$PROMPT_ID" \
-        --argjson in "$CUR_IN" \
-        --argjson out "$CUR_OUT" \
-        --argjson cw "$CUR_CW" \
-        --argjson cr "$CUR_CR" \
-        --argjson now "$NOW_EPOCH" \
-        '
-        .sessions[$sid].in = ((.sessions[$sid].in // 0) + $in) |
-        .sessions[$sid].out = ((.sessions[$sid].out // 0) + $out) |
-        .sessions[$sid].cw = ((.sessions[$sid].cw // 0) + $cw) |
-        .sessions[$sid].cr = ((.sessions[$sid].cr // 0) + $cr) |
-        .sessions[$sid].last_prompt_id = $pid |
-        .sessions[$sid].last_seen = $now |
-        .all_time.in = ((.all_time.in // 0) + $in) |
-        .all_time.out = ((.all_time.out // 0) + $out) |
-        .all_time.cw = ((.all_time.cw // 0) + $cw) |
-        .all_time.cr = ((.all_time.cr // 0) + $cr) |
-        .sessions |= with_entries(select(.value.last_seen // 0 > ($now - 604800)))
-        ' "$STATS_FILE" > "$TMP" 2>/dev/null && mv "$TMP" "$STATS_FILE"
+  if [ -n "$SESSION_ID" ] && [ "$TR_SIZE" -gt 0 ]; then
+    LAST_SIZE=$(jq -r --arg sid "$SESSION_ID" '.sessions[$sid].size // 0' "$STATS_FILE")
+    if [ "$LAST_SIZE" != "$TR_SIZE" ]; then
+      SUMS=$(sum_transcripts)
+      TMP=$(mktemp "$STATS_FILE.XXXXXX")
+      # all_time += (нова сума сесії − стара), тож повторні перерахунки не дублюють
+      if [ -n "$SUMS" ] && jq --arg sid "$SESSION_ID" --argjson s "$SUMS" \
+          --argjson size "$TR_SIZE" --argjson now "$NOW_EPOCH" '
+          (.sessions[$sid] // {in:0,out:0,cw:0,cr:0}) as $old
+          | reduce ("in","out","cw","cr") as $k (.;
+              .all_time[$k] = ((.all_time[$k] // 0) + ($s[$k] - ($old[$k] // 0))))
+          | .sessions[$sid] = ($s + {size: $size, last_seen: $now})
+          | .sessions |= with_entries(select(.value.last_seen // 0 > ($now - 604800)))
+          ' "$STATS_FILE" > "$TMP" 2>/dev/null && [ -s "$TMP" ]; then
+        mv "$TMP" "$STATS_FILE"
+      else
+        rm -f "$TMP"
+      fi
     fi
   fi
-) 200>"$LOCK_FILE"
 
-IFS=$'\t' read -r SESS_IN SESS_OUT SESS_CW SESS_CR <<< "$(jq -r --arg sid "$SESSION_ID" '.sessions[$sid] // {in:0,out:0,cw:0,cr:0} | "\(.in // 0)\t\(.out // 0)\t\(.cw // 0)\t\(.cr // 0)"' "$STATS_FILE" 2>/dev/null)"
-IFS=$'\t' read -r ALL_IN ALL_OUT ALL_CW ALL_CR ALL_SINCE <<< "$(jq -r '.all_time | "\(.in // 0)\t\(.out // 0)\t\(.cw // 0)\t\(.cr // 0)\t\(.since // "")"' "$STATS_FILE" 2>/dev/null)"
+  jq -r --arg sid "$SESSION_ID" '
+    (.sessions[$sid] // {}) as $s | .all_time as $a
+    | [$s.in // 0, $s.out // 0, $s.cw // 0, $s.cr // 0, $a.in // 0, $a.out // 0, $a.cw // 0, $a.cr // 0, $a.since // ""]
+    | map(tostring) | join("\u001f")' "$STATS_FILE" 2>/dev/null
+} 200>"$LOCK_FILE" )
+
+IFS=$'\x1f' read -r SESS_IN SESS_OUT SESS_CW SESS_CR ALL_IN ALL_OUT ALL_CW ALL_CR ALL_SINCE <<< "$VIEW"
 
 # --- складання виводу ---
-printf '%s │ ctx %s %s%% │ in:%s out:%s\n' "$MODEL" "$(bar "$PCT")" "$PCT" "$(fmt_num "$IN")" "$(fmt_num "$OUT")"
+CTX_STR=""
+[ "$CTX_SIZE" -gt 0 ] 2>/dev/null && CTX_STR=" $(fmt_num "$CTX_USED")/$(fmt_num "$CTX_SIZE")"
+printf '%s │ ctx %s %s%%%s\n' "$MODEL" "$(bar "$PCT")" "$PCT" "$CTX_STR"
 printf '%s  %s\n' "$FIVE_STR" "$WEEK_STR"
-printf 'session ↓%s↑%s   total (с %s) ↓%s↑%s\n' \
+printf 'session ↓%s↑%s   total (з %s) ↓%s↑%s\n' \
   "$(fmt_num "${SESS_IN:-0}")" "$(fmt_num "${SESS_OUT:-0}")" \
   "${ALL_SINCE:-?}" "$(fmt_num "${ALL_IN:-0}")" "$(fmt_num "${ALL_OUT:-0}")"
 printf 'cache  session write:%s read:%s   total write:%s read:%s\n' \
