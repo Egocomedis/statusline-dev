@@ -21,3 +21,28 @@
 
 Копія тут — робоча версія проєкту; після правок у `~/.claude/statusline.sh`
 переносити зміни сюди й комітити.
+
+## Термінал: kitty
+
+`kitty/kitty.conf` — оформлення терміналу під Claude Code: світлий «папір» `#f7f3ea`,
+Adwaita Mono 13, відступи, вкладки зверху, 16 кольорів на основі палітри Okabe–Ito
+(червоне й зелене розрізняються при дальтонізмі). Тема Claude Code: `light-daltonized`.
+
+```bash
+mkdir -p ~/.config/kitty && cp kitty/kitty.conf ~/.config/kitty/kitty.conf
+```
+
+Повноцінні теми Claude Code (`$.theme.set`: фон, плашки повідомлень, шрифти) малюють лише
+desktop- і мобільний застосунок; у терміналі краса — це палітра/шрифт терміналу + кольоровий statusline.
+
+## На сервері (SSH)
+
+Кольори й шрифт — локальні, від kitty, тож на сервері все виглядає так само.
+Заходити краще через `kitty +kitten ssh user@host` — він сам доставляє terminfo `xterm-kitty`
+(інакше на сервері буде «unknown terminal type»). На сервер:
+
+```bash
+scp statusline.sh user@host:~/.claude/statusline.sh   # там потрібні jq, flock (util-linux)
+# у ~/.claude/settings.json на сервері:
+# "statusLine": { "type": "command", "command": "~/.claude/statusline.sh" }
+```
