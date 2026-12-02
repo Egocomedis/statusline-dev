@@ -22,7 +22,17 @@
 Копія тут — робоча версія проєкту; після правок у `~/.claude/statusline.sh`
 переносити зміни сюди й комітити.
 
-## Термінал: kitty
+## Термінал: Ghostty (основний)
+
+`ghostty/config` — рідний вигляд GNOME (libadwaita: заголовок, кнопки, вкладки з «+»),
+та сама паперова палітра, JetBrains Mono 13 (ставиться в `~/.local/share/fonts`), без лігатур.
+
+```bash
+mkdir -p ~/.config/ghostty && cp ghostty/config ~/.config/ghostty/config && ghostty +validate-config
+./setup-gnome.sh          # GNOME: Ctrl+Alt+T, іконка в доку, термінал за замовчуванням → Ghostty (або: ./setup-gnome.sh kitty)
+```
+
+## Термінал: kitty (запасний)
 
 `kitty/kitty.conf` — оформлення терміналу під Claude Code: світлий «папір» `#f7f3ea`,
 Adwaita Mono 13, відступи, вкладки зверху, 16 кольорів на основі палітри Okabe–Ito
@@ -30,7 +40,6 @@ Adwaita Mono 13, відступи, вкладки зверху, 16 кольор�
 
 ```bash
 mkdir -p ~/.config/kitty && cp kitty/kitty.conf ~/.config/kitty/kitty.conf
-kitty/setup-gnome.sh   # GNOME: Ctrl+Alt+T → kitty, іконка в доку замість Console, термінал за замовчуванням
 ```
 
 Повноцінні теми Claude Code (`$.theme.set`: фон, плашки повідомлень, шрифти) малюють лише

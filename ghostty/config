@@ -1,0 +1,62 @@
+# Ghostty для Claude Code: рідний вигляд GNOME (libadwaita), вкладки з кнопкою «+»,
+# світлий «папір», великий шрифт, палітра для дальтоніків (на основі Okabe–Ito).
+# Живе в ~/.config/ghostty/config. Перечитати: ctrl+shift+, ; перевірити: ghostty +validate-config
+
+# --- шрифт ---
+font-family = JetBrains Mono
+font-size = 13
+adjust-cell-height = 12%
+# без лігатур: != і >= лишаються як є
+font-feature = -calt
+font-feature = -liga
+
+# --- вікно (рідний заголовок GNOME у колір фону) ---
+window-theme = ghostty
+window-padding-x = 14
+window-padding-y = 10
+window-padding-balance = true
+window-width = 120
+window-height = 38
+gtk-tabs-location = top
+gtk-wide-tabs = false
+confirm-close-surface = false
+copy-on-select = clipboard
+scrollback-limit = 50000000
+mouse-hide-while-typing = true
+
+# --- курсор ---
+cursor-style = bar
+cursor-style-blink = true
+shell-integration-features = no-cursor
+
+# --- кольори: тепла паперова тема ---
+background = #f7f3ea
+foreground = #2a2620
+selection-background = #d9cff0
+selection-foreground = #2a2620
+cursor-color = #5f3cbe
+cursor-text = #f7f3ea
+
+# 16 кольорів (норм / яскраві); «білі» 7/15 навмисно темні — інакше білий текст зникає на світлому тлі
+palette = 0=#2a2620
+palette = 8=#6e665a
+palette = 1=#c8401a
+palette = 9=#e0561f
+palette = 2=#00795c
+palette = 10=#009e73
+palette = 3=#a86400
+palette = 11=#b07800
+palette = 4=#1e63c6
+palette = 12=#3b82e0
+palette = 5=#a2347f
+palette = 13=#c25a9f
+palette = 6=#00808a
+palette = 14=#2a9fb0
+palette = 7=#7d7466
+palette = 15=#4f483e
+
+# --- клавіші як у браузері (ctrl+shift+t / ctrl+shift+w і так стандартні) ---
+keybind = ctrl+tab=next_tab
+keybind = ctrl+shift+tab=previous_tab
+keybind = ctrl+shift+page_up=move_tab:-1
+keybind = ctrl+shift+page_down=move_tab:1
