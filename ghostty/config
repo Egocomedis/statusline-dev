@@ -27,7 +27,8 @@ mouse-hide-while-typing = true
 # --- курсор ---
 cursor-style = bar
 cursor-style-blink = true
-shell-integration-features = no-cursor
+# ssh-terminfo/ssh-env: на сервері не буде «unknown terminal type»
+shell-integration-features = no-cursor,ssh-terminfo,ssh-env
 
 # --- кольори: тепла паперова тема ---
 background = #f7f3ea

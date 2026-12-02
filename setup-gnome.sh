@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
 # Робить термінал основним у GNOME: Ctrl+Alt+T, іконка в доку замість Console/kitty, xdg-terminal.
 # ./setup-gnome.sh            → Ghostty
-# ./setup-gnome.sh kitty      → kitty
 set -euo pipefail
-case "${1:-ghostty}" in
-  ghostty) DESK=com.mitchellh.ghostty.desktop; CMD=ghostty; NAME=Ghostty ;;
-  kitty)   DESK=kitty.desktop;                 CMD=kitty;   NAME=Kitty ;;
-  *) echo "невідомий термінал: $1 (ghostty|kitty)" >&2; exit 1 ;;
-esac
+DESK=com.mitchellh.ghostty.desktop; CMD=ghostty; NAME=Ghostty
 
 # док: замінити інший термінал на наш, а якщо жодного нема — додати в кінець
 fav=$(gsettings get org.gnome.shell favorite-apps)
@@ -22,7 +17,7 @@ fi
 
 # Ctrl+Alt+T: власне сполучення, додаємо до наявних, не затираючи їх
 KS=org.gnome.settings-daemon.plugins.media-keys
-P=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/kitty/
+P=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/terminal/
 list=$(gsettings get $KS custom-keybindings)
 if [[ $list != *"$P"* ]]; then
   if [[ $list == "@as []" || $list == "[]" ]]; then list="['$P']"; else list=${list%]}", '$P']"; fi

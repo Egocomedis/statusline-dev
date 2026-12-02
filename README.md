@@ -22,34 +22,21 @@
 Копія тут — робоча версія проєкту; після правок у `~/.claude/statusline.sh`
 переносити зміни сюди й комітити.
 
-## Термінал: Ghostty (основний)
+## Термінал: Ghostty
 
 `ghostty/config` — рідний вигляд GNOME (libadwaita: заголовок, кнопки, вкладки з «+»),
 та сама паперова палітра, JetBrains Mono 13 (ставиться в `~/.local/share/fonts`), без лігатур.
 
 ```bash
 mkdir -p ~/.config/ghostty && cp ghostty/config ~/.config/ghostty/config && ghostty +validate-config
-./setup-gnome.sh          # GNOME: Ctrl+Alt+T, іконка в доку, термінал за замовчуванням → Ghostty (або: ./setup-gnome.sh kitty)
+./setup-gnome.sh          # GNOME: Ctrl+Alt+T, іконка в доку, термінал за замовчуванням → Ghostty
 ```
-
-## Термінал: kitty (запасний)
-
-`kitty/kitty.conf` — оформлення терміналу під Claude Code: світлий «папір» `#f7f3ea`,
-Adwaita Mono 13, відступи, вкладки зверху, 16 кольорів на основі палітри Okabe–Ito
-(червоне й зелене розрізняються при дальтонізмі). Тема Claude Code: `light-daltonized`.
-
-```bash
-mkdir -p ~/.config/kitty && cp kitty/kitty.conf ~/.config/kitty/kitty.conf
-```
-
-Повноцінні теми Claude Code (`$.theme.set`: фон, плашки повідомлень, шрифти) малюють лише
-desktop- і мобільний застосунок; у терміналі краса — це палітра/шрифт терміналу + кольоровий statusline.
 
 ## На сервері (SSH)
 
-Кольори й шрифт — локальні, від kitty, тож на сервері все виглядає так само.
-Заходити краще через `kitty +kitten ssh user@host` — він сам доставляє terminfo `xterm-kitty`
-(інакше на сервері буде «unknown terminal type»). На сервер:
+Кольори й шрифт — локальні, від Ghostty, тож на сервері все виглядає так само.
+У конфігу ввімкнено `ssh-terminfo`/`ssh-env`: Ghostty сам доставляє на сервер terminfo `xterm-ghostty`,
+тож «unknown terminal type» не буде. На сервер:
 
 ```bash
 scp statusline.sh user@host:~/.claude/statusline.sh   # там потрібні jq, flock (util-linux)
